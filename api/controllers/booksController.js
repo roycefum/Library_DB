@@ -53,23 +53,30 @@ exports.updateBook = async (req, res) => {
 
 exports.deleteBook = async (req, res) => {
     const { isbn } = req.params;
+    const conn = await db.pool.getConnection();
     try {
-        await executeQuery('START TRANSACTION');
-        const dependencies = await executeQuery('SELECT * FROM Book_Transaction_Details WHERE bookID = (SELECT bookID FROM Books WHERE isbn = ?)', [isbn]);
-        if (dependencies.length > 0) {
-            await executeQuery('ROLLBACK');
-            res.status(400).json({ message: "Cannot delete book because it is referenced in transaction details." });
-        } else {
-            const result = await executeQuery('DELETE FROM Books WHERE isbn = ?', [isbn]);
-            await executeQuery('COMMIT');
-            if (result.affectedRows) {
-                res.json({ message: "Book deleted successfully!" });
-            } else {
-                res.status(404).json({ message: "Book not found or already deleted!" });
-            }
+        await conn.beginTransaction();
+        const [books] = await conn.query('SELECT bookID FROM Books WHERE isbn = ? FOR UPDATE', [isbn]);
+        if (books.length === 0) {
+            await conn.rollback();
+            return res.status(404).json({ message: "Book not found or already deleted!" });
         }
+        const [dependencies] = await conn.query(
+            'SELECT 1 FROM Book_Transaction_Details WHERE bookID = ? LIMIT 1',
+            [books[0].bookID]
+        );
+        if (dependencies.length > 0) {
+            await conn.rollback();
+            return res.status(400).json({ message: "Cannot delete book because it is referenced in transaction details." });
+        }
+        await conn.query('DELETE FROM Books WHERE bookID = ?', [books[0].bookID]);
+        await conn.commit();
+        res.json({ message: "Book deleted successfully!" });
     } catch (err) {
-        await executeQuery('ROLLBACK');
-        res.status(500).json({ error: err.message });
+        await conn.rollback();
+        console.error('Delete book failed:', err.message);
+        res.status(500).json({ error: "Failed to delete book." });
+    } finally {
+        conn.release();
     }
 };

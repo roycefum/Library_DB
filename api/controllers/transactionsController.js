@@ -82,61 +82,75 @@ exports.updateTransaction = async (req, res) => {
 
 exports.checkout = async (req, res) => {
     const { patronID, staffID, transactionDate, bookIDs } = req.body;
-    
-    if (!patronID || !staffID || !transactionDate || !bookIDs || bookIDs.length === 0) {
+
+    if (!patronID || !staffID || !transactionDate || !Array.isArray(bookIDs) || bookIDs.length === 0) {
         return res.status(400).json({ message: "Missing required fields." });
     }
 
+    const uniqueBookIDs = [...new Set(bookIDs.map(Number))];
+    if (uniqueBookIDs.some(id => !Number.isInteger(id) || id <= 0)) {
+        return res.status(400).json({ message: "Invalid book IDs." });
+    }
+
+    // A transaction must run on a single connection; pool.query() may use a
+    // different connection for every statement.
+    const conn = await db.pool.getConnection();
     try {
-        await executeQuery('START TRANSACTION');
+        await conn.beginTransaction();
 
-        // Get loan period from settings
-        const setting = await executeQuery(
-            "SELECT settingValue FROM Settings WHERE settingName = 'loan_period_days'"
+        // Lock the requested book rows first so concurrent checkouts of the
+        // same book are serialized.
+        const [books] = await conn.query(
+            'SELECT bookID FROM Books WHERE bookID IN (?) FOR UPDATE',
+            [uniqueBookIDs]
         );
-        const loanPeriod = parseInt(setting[0].settingValue, 10);
-
-        // Check all books are available
-        for (const bookID of bookIDs) {
-            const openTransactions = await executeQuery(
-                'SELECT * FROM Book_Transaction_Details WHERE bookID = ? AND returnDate IS NULL',
-                [bookID]
-            );
-            if (openTransactions.length > 0) {
-                await executeQuery('ROLLBACK');
-                return res.status(400).json({ 
-                    message: `Book ID ${bookID} is already checked out.` 
-                });
-            }
+        if (books.length !== uniqueBookIDs.length) {
+            await conn.rollback();
+            return res.status(404).json({ message: "One or more books do not exist." });
         }
 
-        // Create the transaction header
-        const transaction = await executeQuery(
-            'INSERT INTO Book_Transactions (patronID, numberBooks, staffID, transactionDate) VALUES (?, ?, ?, ?)',
-            [patronID, bookIDs.length, staffID, transactionDate]
+        const [openLoans] = await conn.query(
+            // Locking read: sees the latest committed rows rather than this
+            // transaction's REPEATABLE READ snapshot, so a checkout that
+            // committed while we waited for the lock is detected.
+            'SELECT bookID FROM Book_Transaction_Details WHERE bookID IN (?) AND returnDate IS NULL FOR SHARE',
+            [uniqueBookIDs]
         );
+        if (openLoans.length > 0) {
+            await conn.rollback();
+            return res.status(409).json({
+                message: `Book ID ${openLoans[0].bookID} is already checked out.`
+            });
+        }
 
+        const [setting] = await conn.query(
+            "SELECT settingValue FROM Settings WHERE settingName = 'loan_period_days'"
+        );
+        const loanPeriod = parseInt(setting[0]?.settingValue, 10) || 14;
+
+        const [transaction] = await conn.query(
+            'INSERT INTO Book_Transactions (patronID, numberBooks, staffID, transactionDate) VALUES (?, ?, ?, ?)',
+            [patronID, uniqueBookIDs.length, staffID, transactionDate]
+        );
         const transactionID = transaction.insertId;
 
-        // Calculate due date from settings
         const dueDate = new Date(transactionDate);
         dueDate.setDate(dueDate.getDate() + loanPeriod);
         const dueDateStr = dueDate.toISOString().split('T')[0];
 
-        // Create a details row for each book
-        for (const bookID of bookIDs) {
-            await executeQuery(
-                'INSERT INTO Book_Transaction_Details (transactionID, bookID, dueDate) VALUES (?, ?, ?)',
-                [transactionID, bookID, dueDateStr]
-            );
-        }
+        await conn.query(
+            'INSERT INTO Book_Transaction_Details (transactionID, bookID, dueDate) VALUES ?',
+            [uniqueBookIDs.map(bookID => [transactionID, bookID, dueDateStr])]
+        );
 
-        await executeQuery('COMMIT');
+        await conn.commit();
         res.json({ message: "Checkout successful!", transactionID });
-
     } catch (err) {
-        await executeQuery('ROLLBACK');
-        res.status(500).json({ error: err.message });
+        await conn.rollback();
+        console.error('Checkout failed:', err.message);
+        res.status(500).json({ error: "Checkout failed." });
+    } finally {
+        conn.release();
     }
 };
 
