@@ -1,326 +1,183 @@
-# 📚 Read-Renaissance
+# 📚 Read-Renaissance: Library Management System
 
-A full-stack library management system for libraries and community centers. Manage book checkouts and returns, patron memberships, staff, and events — all through a clean web interface.
+A full-stack web app for running a community library. Staff use it to check books in and out, manage patrons, staff, and events, and look up any past transaction. It runs on a normalized MySQL schema behind a REST API built with Node.js and Express.
 
----
+**🔗 Live demo: [librarydb-production-7024.up.railway.app](https://librarydb-production-7024.up.railway.app)**
 
-## 🌐 Live Demo
+![Node.js](https://img.shields.io/badge/Node.js-339933?logo=nodedotjs&logoColor=white)
+![Express](https://img.shields.io/badge/Express-000000?logo=express&logoColor=white)
+![MySQL](https://img.shields.io/badge/MySQL-4479A1?logo=mysql&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)
+![Railway](https://img.shields.io/badge/Deployed_on-Railway-0B0D0E?logo=railway&logoColor=white)
 
-Try it right now, no setup required: **[librarydb-production-7024.up.railway.app](https://librarydb-production-7024.up.railway.app)**
+<!-- TODO: add a screenshot or GIF of the checkout flow, e.g. ![Checkout flow](docs/checkout.gif) -->
 
-- Browsing, checkout/check-in, and adding/editing records (books, patrons, staff, events) are all open — feel free to click around and try things out.
-- **Delete actions are password-protected** to keep the shared demo data intact. You'll be prompted for an admin key if you try to delete something — that's expected, not a bug.
-
----
-
-## Table of Contents
-- [Live Demo](#-live-demo)
-- [Features](#features)
-- [Running It Locally](#running-it-locally)
-- [Tech Stack](#tech-stack)
-- [Prerequisites](#prerequisites)
-- [Getting Started](#getting-started)
-- [Database Schema](#database-schema)
-- [Design Decisions](#design-decisions)
-- [Project Structure](#project-structure)
-- [Future Improvements](#future-improvements)
+> In the demo you can browse, check books out and in, and add or edit records. Deletes need an admin key so the shared demo data stays intact, so the prompt you see when you try one is intended.
 
 ---
 
-## Features
+## Highlights
 
-- **Book Checkout** — Cart-based checkout flow, checks availability in real time
-- **Book Check In** — Pull up a patron and check in individual books, with overdue highlighting
-- **Book Inventory** — Full CRUD with availability status (Available / Checked Out) and who has each book
-- **Patron Management** — Member profiles, contact details, membership history
-- **Transaction History** — Full audit trail with transaction detail lookup
-- **Event Management** — Schedule events, manage attendance, view patron event history
-- **Staff Administration** — Staff records and roles
-- **Configurable Loan Period** — Set loan duration via the Settings table
+- **Relational schema design.** 8 tables in third normal form. Transactions are split into a header table (`Book_Transactions`) and a line-item table (`Book_Transaction_Details`), so one checkout can cover many books without duplicating data. Foreign keys use `ON DELETE CASCADE` where it makes sense.
+- **Derived state instead of stored flags.** No column stores whether a book is available. The `Books_With_Availability` SQL view works out each book's status and current borrower from open transactions, so the two can never disagree.
+- **REST API.** 31 endpoints across 7 resources, organized with Express routers and controllers. Every query is parameterized.
+- **Concurrency-safe checkout.** Staff add books to a cart, and the whole cart is committed in one MySQL transaction on a dedicated connection. The requested book rows are locked with `SELECT ... FOR UPDATE`, and the open-loan check is a locking read, so two staff checking out the same book at the same moment can't both succeed. Any failure rolls back the header and every line item. Due dates come from a loan period stored in the `Settings` table, so it can be changed without a code change.
+- **XSS-safe rendering.** Every database value is HTML-escaped before it reaches the DOM, and row actions look records up by ID instead of embedding user text in inline handlers.
+- **Deployed to production.** Hosted on Railway with a managed MySQL instance and configured through environment variables. Delete endpoints sit behind a shared-secret middleware that fails closed if the secret is missing.
 
 ---
-
-## Running It Locally
-
-Prefer to run it on your own machine instead of using the live demo? Follow the setup steps below.
-
-> ⏱️ **Estimated setup time: 10-20 minutes**
 
 ## Tech Stack
 
 | Layer | Technology |
 |---|---|
-| Database | MySQL |
-| Backend | Node.js, Express |
-| Database Client | mysql2 |
-| Middleware | CORS |
-| Frontend | HTML, CSS, Vanilla JavaScript |
+| Frontend | HTML, CSS, vanilla JavaScript (Fetch API) |
+| Backend | Node.js, Express 4 |
+| Database | MySQL 8 via `mysql2` (promise-based connection pool) |
+| Config | `dotenv` |
+| Hosting | Railway (app and MySQL) |
 
 ---
 
-## Prerequisites
+## Features
 
-- [Git](https://git-scm.com/downloads)
-- [Node.js](https://nodejs.org/) (v18 or higher)
-- [MySQL 8.0](https://dev.mysql.com/downloads/mysql/)
-
----
-
-## Getting Started
-
-Jump to your OS:
-- [Mac](#mac)
-- [Linux](#linux)
-- [Windows](#windows)
+| Area | What you can do |
+|---|---|
+| **Books** | Search and sort the catalog, add and edit books, see each book's live availability and who has it |
+| **Checkout** | Choose a patron and staff member, build a cart of books, and check out the whole cart at once (a book that is already out is rejected) |
+| **Check-in** | Look up a patron's open loans and return books one at a time, with overdue loans highlighted |
+| **Transactions** | Browse the full transaction history and open any transaction to see its books, due dates, and return dates |
+| **Patrons** | Manage member profiles and view each patron's event attendance |
+| **Events** | Schedule events, assign a staff host, and register attendees (duplicate registrations are blocked) |
+| **Staff** | Manage staff records and roles |
 
 ---
 
-### Mac
+## Architecture
 
-**1. Install Homebrew (if not already installed):**
-```bash
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```
+Browser (static HTML/JS)
+        │  fetch() JSON
+        ▼
+Express app (app.js)
+  ├── routes/        URL → controller mapping, admin middleware on DELETE
+  ├── controllers/   request validation and SQL queries
+  └── helpers/db     mysql2 connection pool
+        │
+        ▼
+MySQL (tables, plus the Books_With_Availability view)
 ```
 
-**2. Install MySQL:**
-```bash
-brew install mysql
-brew services start mysql
-```
+### Database Schema
 
-**3. Secure MySQL (optionally set a root password):**
-```bash
-mysql_secure_installation
-```
+| Table | Purpose |
+|---|---|
+| `Patrons` | Library members |
+| `Books` | Catalog |
+| `Book_Transactions` | Transaction header: patron, staff member, date, type |
+| `Book_Transaction_Details` | One row per book in a transaction: due date and return date |
+| `Staff` | Staff members and roles |
+| `Patron_Events` | Library events, each hosted by a staff member |
+| `Patron_Events_Attendance` | Junction table linking patrons to events (many-to-many) |
+| `Settings` | Key/value configuration, such as `loan_period_days` |
 
-**4. Clone the repo:**
+**View:** `Books_With_Availability` adds `status` and `checkedOutBy` to each book, worked out from unreturned transaction details.
+
+<details>
+<summary><strong>API reference</strong></summary>
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET / POST | `/api/books` | List books (with availability) / add a book |
+| PUT / DELETE | `/api/books/:isbn` | Update / delete a book 🔒 |
+| GET / POST | `/api/patrons` | List / add patrons |
+| PUT / DELETE | `/api/patrons/:patronID` | Update / delete a patron 🔒 |
+| GET / POST | `/api/staff` | List / add staff |
+| PUT / DELETE | `/api/staff/:staffId` | Update / delete a staff member 🔒 |
+| GET / POST | `/api/events` | List / add events |
+| PUT / DELETE | `/api/events/:eventID` | Update / delete an event 🔒 |
+| GET / POST | `/api/attendances` | List / register attendance |
+| GET | `/api/attendances/event/:eventID` | Attendees for an event |
+| GET | `/api/attendances/patron/:patronID` | Events a patron attended |
+| PUT / DELETE | `/api/attendances/:eventsDetailID` | Update / remove attendance 🔒 |
+| GET / POST | `/api/transactions` | List / add transactions |
+| POST | `/api/transactions/checkout` | Check out a cart of books |
+| GET | `/api/transactions/:transactionID/details` | Transaction header and its books |
+| PUT / DELETE | `/api/transactions/:transactionID` | Update / delete a transaction 🔒 |
+| GET | `/api/bt_details` | All transaction line items |
+| GET | `/api/bt_details/patron/:patronID` | A patron's open loans |
+| PUT | `/api/bt_details/checkin/:transactionDetailsID` | Return a book |
+
+🔒 Only the DELETE requires the `x-admin-key` header.
+</details>
+
+---
+
+## Running Locally
+
+**Prerequisites:** [Node.js](https://nodejs.org/) 18+, [MySQL 8](https://dev.mysql.com/downloads/mysql/), Git
+
 ```bash
 git clone https://github.com/roycefum/Library_DB.git
 cd Library_DB
-```
-
-**5. Install dependencies:**
-```bash
 npm install
+
+# Create the database and load the schema and seed data
+mysql -u root -p -e "CREATE DATABASE read_renaissance;"
+mysql -u root -p read_renaissance < SQL_FILES/DDL.sql
 ```
 
-**6. Create the database and import schema:**
-```bash
-mysql -u root --skip-password -e "CREATE DATABASE read_renaissance;"
-mysql -u root --skip-password read_renaissance < SQL_FILES/DDL.sql
-```
-> If you set a root password, replace `--skip-password` with `-p` and enter your password when prompted.
+Create a `.env` file in the project root:
 
-**7. Create the `.env` file:**
-
-Open the project in VS Code, create a new file called `.env` in the root folder and paste:
 ```
 DB_HOST=localhost
 DB_USER=root
-DB_PASSWORD=
+DB_PASSWORD=your_mysql_password
 DB_NAME=read_renaissance
 PORT=3000
+ADMIN_SECRET=choose_any_value   # needed only for delete actions
 ```
-> Set `DB_PASSWORD` to your MySQL root password if you set one, otherwise leave it blank.
 
-Or create it from the terminal:
+Start the server and open [http://localhost:3000](http://localhost:3000):
+
 ```bash
-printf "DB_HOST=localhost\nDB_USER=root\nDB_PASSWORD=\nDB_NAME=read_renaissance\nPORT=3000" > .env
+npm start
 ```
 
-**8. Start the server:**
+<details>
+<summary><strong>Installing MySQL on Mac</strong></summary>
+
 ```bash
-node app.js
+brew install mysql
+brew services start mysql
+mysql_secure_installation   # optional: set a root password
 ```
+If you didn't set a root password, use `--skip-password` instead of `-p` in the commands above.
+</details>
 
-**9. Open the app:**
-```
-http://localhost:3000/index.html
-```
+<details>
+<summary><strong>Installing MySQL on Linux (Debian/Ubuntu)</strong></summary>
 
----
-
-### Linux
-
-**1. Install MySQL:**
 ```bash
 sudo apt-get install mysql-server
 sudo service mysql start
 ```
+The default root account uses socket auth, so prefix the `mysql` commands above with `sudo` and drop `-p`.
+</details>
 
-**2. Clone the repo:**
-```bash
-git clone https://github.com/roycefum/Library_DB.git
-cd Library_DB
-```
+<details>
+<summary><strong>Installing MySQL on Windows</strong></summary>
 
-**3. Install dependencies:**
-```bash
-npm install
-```
+1. Download the [MySQL 8.0 MSI installer](https://dev.mysql.com/downloads/mysql/), choose **Server Only**, keep the defaults, and set a root password (write it down).
+2. Add MySQL to your PATH, then reopen the terminal:
+   ```cmd
+   setx PATH "%PATH%;C:\Program Files\MySQL\MySQL Server 8.0\bin"
+   ```
+3. Make sure the **MySQL80** service is running (`Win + R`, then `services.msc`).
+4. Run the setup commands above in **Command Prompt**, not PowerShell, because PowerShell doesn't support the `<` redirect. Use `SQL_FILES\DDL.sql` as the path.
 
-**4. Create the database and import schema:**
-```bash
-sudo mysql -u root -e "CREATE DATABASE read_renaissance;"
-sudo mysql -u root read_renaissance < SQL_FILES/DDL.sql
-```
-
-**5. Create the `.env` file:**
-
-Open the project in VS Code, create a new file called `.env` in the root folder and paste:
-```
-DB_HOST=localhost
-DB_USER=root
-DB_PASSWORD=
-DB_NAME=read_renaissance
-PORT=3000
-```
-
-Or create it from the terminal:
-```bash
-printf "DB_HOST=localhost\nDB_USER=root\nDB_PASSWORD=\nDB_NAME=read_renaissance\nPORT=3000" > .env
-```
-
-**6. Start the server:**
-```bash
-node app.js
-```
-
-**7. Open the app:**
-```
-http://localhost:3000/index.html
-```
-
----
-
-### Windows
-
-> ⚠️ Use **Command Prompt** for all commands below. PowerShell does not support the `<` operator needed for importing SQL files.
-
-> ⚠️ Every MySQL command will prompt for your password. If you mistype it you will not see an error — the command will just silently fail. If something isn't working, re-run the command and carefully retype your password.
-
-**1. Install prerequisites:**
-- [Git for Windows](https://git-scm.com/download/win) — use default settings
-- [Node.js](https://nodejs.org/) — use default settings
-- [MySQL 8.0 MSI Installer](https://dev.mysql.com/downloads/mysql/) — download the Windows MSI Installer
-
-**2. Install MySQL 8.0:**
-1. Run the installer and choose **Server Only**
-2. Click through the configuration wizard leaving everything as default
-3. When prompted set a root password — **write it down**
-4. Complete the installation
-
-**3. Add MySQL to PATH:**
-
-Open Command Prompt and run:
-```cmd
-setx PATH "%PATH%;C:\Program Files\MySQL\MySQL Server 8.0\bin"
-```
-Close and reopen Command Prompt. Verify with:
-```cmd
-mysql --version
-```
-
-**4. Start MySQL Service:**
-1. Press **Windows + R**, type `services.msc`, hit Enter
-2. Find **MySQL80** in the list
-3. If status is blank or stopped, right click → **Start**
-
-**5. Clone the repo:**
-```cmd
-git clone https://github.com/roycefum/Library_DB.git
-```
-Then navigate into the project folder:
-```cmd
-cd Library_DB
-```
-> After cloning, Command Prompt may return to your home directory. If so, run `cd Library_DB` to navigate into the project folder before continuing.
-
-**6. Install dependencies:**
-```cmd
-npm install
-```
-
-**7. Create the database and import schema:**
-
-First create the database:
-```cmd
-mysql -u root -p -e "DROP DATABASE IF EXISTS read_renaissance; CREATE DATABASE read_renaissance;"
-```
-Enter your root password when prompted. Then import the schema:
-```cmd
-mysql -u root -p read_renaissance < "SQL_FILES\DDL.sql"
-```
-Enter your root password again when prompted. No output means it worked.
-
-**8. Create the `.env` file:**
-
-Copy and paste each line below into Command Prompt one at a time, pressing Enter after each one. No output after each line is normal and means it worked. When you reach the password line, replace `yourpassword` with your actual MySQL root password before pressing Enter:
-
-```cmd
-echo DB_HOST=localhost> .env
-```
-```cmd
-echo DB_USER=root>> .env
-```
-```cmd
-echo DB_PASSWORD=yourpassword>> .env
-```
-```cmd
-echo DB_NAME=read_renaissance>> .env
-```
-```cmd
-echo PORT=3000>> .env
-```
-
-> If you have VS Code installed, an easier option is to open the project folder in VS Code, create a new file called `.env` and paste the following — replacing `yourpassword` with your MySQL root password:
-> ```
-> DB_HOST=localhost
-> DB_USER=root
-> DB_PASSWORD=yourpassword
-> DB_NAME=read_renaissance
-> PORT=3000
-> ```
-
-**9. Start the server:**
-```cmd
-node app.js
-```
-
-**10. Open the app:**
-```
-http://localhost:3000/index.html
-```
-
----
-
-## Database Schema
-
-| Table | Description |
-|---|---|
-| `Patrons` | Library member records |
-| `Books` | Book inventory |
-| `Book_Transactions` | Checkout/checkin transaction headers |
-| `Book_Transaction_Details` — Per-book details for each transaction (due date, return date) |
-| `Staff` | Staff records and roles |
-| `Patron_Events` | Library event definitions |
-| `Patron_Events_Attendance` | Junction table linking patrons to events |
-| `Settings` | Configurable system settings (e.g. loan period) |
-
-### Views
-
-- **`Books_With_Availability`** — Books table with real-time availability status and current holder derived from open transactions
-
----
-
-## Design Decisions
-
-- **Availability is derived, not stored** — Book status is calculated from open transactions via a SQL view, eliminating data redundancy
-- **Transactions are immutable** — Once created, transactions can only be deleted, not edited, to preserve data integrity
-- **Loan period is configurable** — Stored in the Settings table rather than hardcoded, so it can be changed without touching code
-- **Cart-based checkout** — Books are added to an in-memory cart before a single atomic database transaction creates all records at once
-- **Normalised schema** — Transaction details are separated from transaction headers to support multi-book checkouts without duplication
-- **Availability check on checkout** — The system prevents checking out a book that already has an open transaction
+Note: if you mistype the password at a MySQL prompt, the command can fail without an error. If something looks off, run it again.
+</details>
 
 ---
 
@@ -328,46 +185,33 @@ http://localhost:3000/index.html
 
 ```
 Library_DB/
-├── app.js                    # Express server entry point
-├── package.json
-├── .env                      # Database credentials (create this yourself, not in repo)
-├── index.html                # Homepage
-├── pages/                    # Frontend HTML pages
-│   ├── browse_books.html
-│   ├── book_checkout.html
-│   ├── book_checkin.html
-│   ├── view_book_transactions.html
-│   ├── browse_patrons.html
-│   ├── view_patron_events.html
-│   ├── view_staff.html
-│   ├── css/
-│   │   └── styles.css
-│   └── js/
-│       └── utils.js          # Shared sort utility
+├── app.js                      # Express entry point: middleware, static files, routes
+├── index.html                  # Landing page
 ├── api/
-│   ├── routes/               # Express route definitions
-│   ├── controllers/          # Business logic and database queries
+│   ├── routes/                 # One router per resource
+│   ├── controllers/            # Queries and business logic
 │   ├── middleware/
-│   │   └── requireAdmin.js   # Shared-secret gate for delete endpoints
-│   └── helpers/
-│       └── database/
-│           └── db-connector.js
+│   │   └── requireAdmin.js     # Shared-secret gate for DELETE endpoints
+│   └── helpers/database/
+│       └── db-connector.js     # mysql2 connection pool
+├── pages/                      # Frontend pages, CSS, shared table-sort utility
 └── SQL_FILES/
-    └── DDL.sql               # Schema and seed data
+    ├── DDL.sql                 # Schema, view, and seed data
+    └── Data_Manipulation_Queries.sql
 ```
 
 ---
 
-## Future Improvements
+## Roadmap
 
-- [x] Basic write protection — delete endpoints are gated behind a shared admin key (`api/middleware/requireAdmin.js`)
-- [ ] Full authentication and role-based access control (patron vs. staff vs. manager)
-- [ ] Overdue notification system
-- [ ] Renewal transaction workflow
-- [ ] API documentation (Swagger / OpenAPI)
+- [ ] Authentication and role-based access (patron, staff, admin)
+- [ ] Automated API tests (Jest + Supertest)
+- [ ] Overdue notifications
+- [ ] Loan renewal workflow
+- [ ] OpenAPI / Swagger documentation
 
 ---
 
-## License
+## Background
 
-MIT
+Read-Renaissance began as the term project for Oregon State University's **CS 340: Introduction to Databases**. I then extended it into a deployed application, adding the cart checkout and check-in workflows, the availability view, configurable loan periods, transaction lookups, seed data, and the production deployment on Railway.
