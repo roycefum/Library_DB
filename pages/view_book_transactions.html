@@ -112,16 +112,16 @@
             data.forEach(item => {
                 const row = tableBody.insertRow();
                 row.innerHTML = `
-                    <td>${item.transactionID}</td>
-                    <td>${item.patronID}</td>
-                    <td>${item.first_name} ${item.last_name}</td>
-                    <td>${item.staff_first} ${item.staff_last}</td>
-                    <td>${item.numberBooks}</td>
-                    <td>${item.transactionDate ? item.transactionDate.split('T')[0] : ''}</td>
-                    <td>${item.transactionType}</td>
+                    <td>${esc(item.transactionID)}</td>
+                    <td>${esc(item.patronID)}</td>
+                    <td>${esc(item.first_name)} ${esc(item.last_name)}</td>
+                    <td>${esc(item.staff_first)} ${esc(item.staff_last)}</td>
+                    <td>${esc(item.numberBooks)}</td>
+                    <td>${esc(item.transactionDate ? item.transactionDate.split('T')[0] : '')}</td>
+                    <td>${esc(item.transactionType)}</td>
                     <td>
-                        <button onclick="lookupTransaction(${item.transactionID})">Details</button>
-                        <button onclick="deleteTransaction(${item.transactionID})">Delete</button>
+                        <button onclick="lookupTransaction(${Number(item.transactionID)})">Details</button>
+                        <button onclick="deleteTransaction(${Number(item.transactionID)})">Delete</button>
                     </td>
                 `;
             });
@@ -155,7 +155,7 @@
                 return;
             }
 
-            fetch(`${API_BASE_URL}/api/transactions/${transactionID}/details`)
+            fetch(`${API_BASE_URL}/api/transactions/${encodeURIComponent(transactionID)}/details`)
                 .then(response => response.json())
                 .then(data => {
                     if (data.message) {
@@ -178,11 +178,11 @@
                         const today = new Date();
                         const isOverdue = !book.returnDate && dueDate < today;
                         row.innerHTML = `
-                            <td>${book.title}</td>
-                            <td>${book.author || 'N/A'}</td>
-                            <td>${book.genre || 'N/A'}</td>
-                            <td style="color: ${isOverdue ? 'red' : 'inherit'}">${book.dueDate.split('T')[0]}</td>
-                            <td>${book.returnDate ? book.returnDate.split('T')[0] : 'Not Returned'}</td>
+                            <td>${esc(book.title)}</td>
+                            <td>${esc(book.author || 'N/A')}</td>
+                            <td>${esc(book.genre || 'N/A')}</td>
+                            <td style="color: ${isOverdue ? 'red' : 'inherit'}">${esc(book.dueDate.split('T')[0])}</td>
+                            <td>${esc(book.returnDate ? book.returnDate.split('T')[0] : 'Not Returned')}</td>
                         `;
                     });
 

@@ -109,16 +109,17 @@
         function populateTable(staff) {
             const tableBody = document.getElementById('staffTable').getElementsByTagName('tbody')[0];
             tableBody.innerHTML = '';
-            staff.forEach(member => {
+            displayedStaff = staff;
+            staff.forEach((member, i) => {
                 const row = tableBody.insertRow();
                 row.innerHTML = `
-                    <td>${member.staffId}</td>
-                    <td>${member.firstName}</td>
-                    <td>${member.lastName}</td>
-                    <td>${member.position}</td>
+                    <td>${esc(member.staffId)}</td>
+                    <td>${esc(member.firstName)}</td>
+                    <td>${esc(member.lastName)}</td>
+                    <td>${esc(member.position)}</td>
                     <td>
-                        <button onclick="editStaff(${member.staffId}, '${member.firstName}', '${member.lastName}', '${member.position}')">Edit</button>
-                        <button onclick="deleteStaff(${member.staffId})">Delete</button>
+                        <button onclick="editStaffAt(${i})">Edit</button>
+                        <button onclick="deleteStaff(${Number(member.staffId)})">Delete</button>
                     </td>
                 `;
             });
@@ -190,6 +191,13 @@
         }
 
         // Fills the edit form with selected staff member's data
+        let displayedStaff = [];
+
+        function editStaffAt(i) {
+            const m = displayedStaff[i];
+            editStaff(m.staffId, m.firstName, m.lastName, m.position || '');
+        }
+
         function editStaff(staffId, firstName, lastName, position) {
             document.getElementById('editStaffId').value = staffId;
             document.getElementById('editFirstName').value = firstName;

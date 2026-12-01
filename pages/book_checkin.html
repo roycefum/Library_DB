@@ -101,12 +101,12 @@ function populateCheckedOutTable(books) {
         const isOverdue = dueDate < today;
 
         row.innerHTML = `
-            <td>${book.title}</td>
-            <td>${book.author || 'N/A'}</td>
-            <td>${book.genre || 'N/A'}</td>
-            <td>${book.transactionDate.split('T')[0]}</td>
-            <td style="color: ${isOverdue ? 'red' : 'inherit'}">${book.dueDate.split('T')[0]}</td>
-            <td><button onclick="checkIn(${book.transactionDetailsID})">Check In</button></td>
+            <td>${esc(book.title)}</td>
+            <td>${esc(book.author || 'N/A')}</td>
+            <td>${esc(book.genre || 'N/A')}</td>
+            <td>${esc(book.transactionDate.split('T')[0])}</td>
+            <td style="color: ${isOverdue ? 'red' : 'inherit'}">${esc(book.dueDate.split('T')[0])}</td>
+            <td><button onclick="checkIn(${Number(book.transactionDetailsID)})">Check In</button></td>
         `;
     });
 }

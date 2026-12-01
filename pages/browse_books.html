@@ -117,9 +117,18 @@
         function populateTable(books) {
             const tableBody = document.getElementById('booksTable').getElementsByTagName('tbody')[0];
             tableBody.innerHTML = '';
-            books.forEach(book => {
+            displayedBooks = books;
+            books.forEach((book, i) => {
                 const row = tableBody.insertRow();
-            row.innerHTML = `<td>${book.title}</td><td>${book.author || 'N/A'}</td><td>${book.isbn}</td><td>${book.publishedYear}</td><td>${book.genre || 'N/A'}</td><td>${book.status || 'Available'}</td><td>${book.checkedOutBy || ''}</td><td><button onclick="editBook('${book.isbn}', '${book.title}', '${book.author}', ${book.publishedYear}, '${book.genre}')">Edit</button><button onclick="deleteBook('${book.isbn}')">Delete</button></td>`;            });
+                row.innerHTML = `<td>${esc(book.title)}</td><td>${esc(book.author || 'N/A')}</td><td>${esc(book.isbn)}</td><td>${esc(book.publishedYear)}</td><td>${esc(book.genre || 'N/A')}</td><td>${esc(book.status || 'Available')}</td><td>${esc(book.checkedOutBy)}</td><td><button onclick="editBookAt(${i})">Edit</button><button onclick="deleteBook(displayedBooks[${i}].isbn)">Delete</button></td>`;
+            });
+        }
+
+        let displayedBooks = [];
+
+        function editBookAt(i) {
+            const b = displayedBooks[i];
+            editBook(b.isbn, b.title, b.author, b.publishedYear, b.genre);
         }
 
         // Populate edit form and show current book data
@@ -152,7 +161,7 @@
                 genre: form.editGenre.value.trim() || null
             };
 
-            fetch(`${API_BASE_URL}/api/books/${isbn}`, {
+            fetch(`${API_BASE_URL}/api/books/${encodeURIComponent(isbn)}`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(formData)
@@ -213,7 +222,7 @@
 
         // Delete a book from the database
         function deleteBook(isbn) {
-            fetch(`${API_BASE_URL}/api/books/${isbn}`, {
+            fetch(`${API_BASE_URL}/api/books/${encodeURIComponent(isbn)}`, {
                 method: 'DELETE',
                 headers: { 'x-admin-key': getAdminKey() }
             })

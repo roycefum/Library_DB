@@ -129,11 +129,12 @@ function populateBooksTable(books) {
     books.forEach(book => {
         const row = tableBody.insertRow();
         row.innerHTML = `
-            <td>${book.title}</td>
-            <td>${book.author || 'N/A'}</td>
-            <td>${book.genre || 'N/A'}</td>
-            <td>${book.isbn}</td>
-<td><button onclick="addToCart(${book.bookID}, '${book.title}', '${book.author || ''}', '${book.genre || ''}', ${book.publishedYear})">Add to Cart</button></td>        `;
+            <td>${esc(book.title)}</td>
+            <td>${esc(book.author || 'N/A')}</td>
+            <td>${esc(book.genre || 'N/A')}</td>
+            <td>${esc(book.isbn)}</td>
+            <td><button onclick="addToCartByID(${Number(book.bookID)})">Add to Cart</button></td>
+        `;
     });
 }
 
@@ -152,6 +153,11 @@ function filterBooks() {
         )
     );
     populateBooksTable(filtered);
+}
+
+function addToCartByID(bookID) {
+    const b = window.availableBooks.find(book => book.bookID === bookID);
+    if (b) addToCart(b.bookID, b.title, b.author, b.genre, b.publishedYear);
 }
 
 function addToCart(bookID, title,author,genre,publishedYear) {
@@ -175,11 +181,11 @@ function renderCart() {
     cart.forEach(item => {
         const row = tableBody.insertRow();
         row.innerHTML = `
-            <td>${item.title}</td>
-            <td>${item.author || 'N/A'}</td>
-            <td>${item.genre || 'N/A'}</td>
-            <td>${item.publishedYear}</td>
-            <td><button onclick="removeFromCart(${item.bookID})">Remove</button></td>
+            <td>${esc(item.title)}</td>
+            <td>${esc(item.author || 'N/A')}</td>
+            <td>${esc(item.genre || 'N/A')}</td>
+            <td>${esc(item.publishedYear)}</td>
+            <td><button onclick="removeFromCart(${Number(item.bookID)})">Remove</button></td>
         `;
     });
     document.getElementById('cartCount').textContent = cart.length;
@@ -212,14 +218,22 @@ function checkout() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
     })
-    .then(response => response.json())
+    .then(async response => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || data.error || 'Checkout failed.');
+        return data;
+    })
     .then(data => {
         alert(`Checkout successful! Transaction ID: ${data.transactionID}`);
         cart = [];
         renderCart();
         fetchAvailableBooks();
     })
-    .catch(error => console.error('Error during checkout:', error));
+    .catch(error => {
+        console.error('Error during checkout:', error);
+        alert(error.message);
+        fetchAvailableBooks();
+    });
 }
     </script>
 </body>

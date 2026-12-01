@@ -121,25 +121,35 @@
         function populateTable(patrons) {
             const tableBody = document.getElementById('patronsTable').getElementsByTagName('tbody')[0];
             tableBody.innerHTML = '';
-            patrons.forEach(patron => {
+            displayedPatrons = patrons;
+            patrons.forEach((patron, i) => {
                 const row = tableBody.insertRow();
+                const membershipDate = patron.membershipDate ? patron.membershipDate.split('T')[0] : '';
                 row.innerHTML = `
-                    <td>${patron.patronID}</td>
-                    <td>${patron.first_name}</td>
-                    <td>${patron.last_name}</td>
-                    <td>${patron.email}</td>
-                    <td>${patron.membershipDate.split('T')[0]}</td>
-                    <td>${patron.address}</td>
-                    <td>${patron.phone}</td>
+                    <td>${esc(patron.patronID)}</td>
+                    <td>${esc(patron.first_name)}</td>
+                    <td>${esc(patron.last_name)}</td>
+                    <td>${esc(patron.email)}</td>
+                    <td>${esc(membershipDate)}</td>
+                    <td>${esc(patron.address)}</td>
+                    <td>${esc(patron.phone)}</td>
                     <td>
-                        <button onclick="editPatron(${patron.patronID}, '${patron.first_name}', '${patron.last_name}', '${patron.email}', '${patron.membershipDate.split('T')[0]}', '${patron.address}', '${patron.phone}')">Edit</button>
-                        <button onclick="deletePatron(${patron.patronID})">Delete</button>
+                        <button onclick="editPatronAt(${i})">Edit</button>
+                        <button onclick="deletePatron(${Number(patron.patronID)})">Delete</button>
                     </td>
                 `;
             });
         }
 
         // Sets up the edit form with data from the selected patron
+        let displayedPatrons = [];
+
+        function editPatronAt(i) {
+            const p = displayedPatrons[i];
+            editPatron(p.patronID, p.first_name, p.last_name, p.email,
+                p.membershipDate ? p.membershipDate.split('T')[0] : '', p.address || '', p.phone || '');
+        }
+
         function editPatron(patronID, firstName, lastName, email, membershipDate, address, phone) {
             document.getElementById('editPatronID').value = patronID;
             document.getElementById('editFirstName').value = firstName;

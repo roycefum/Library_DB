@@ -167,14 +167,14 @@
             events.forEach(event => {
                 const row = tableBody.insertRow();
                 row.innerHTML = `
-                    <td>${event.eventID}</td>
-                    <td>${event.eventName}</td>
-                    <td>${new Date(event.event_Date).toLocaleString()}</td>
-                    <td>${event.description}</td>
-                    <td>${event.staff_first} ${event.staff_last}</td>
+                    <td>${esc(event.eventID)}</td>
+                    <td>${esc(event.eventName)}</td>
+                    <td>${esc(new Date(event.event_Date).toLocaleString())}</td>
+                    <td>${esc(event.description)}</td>
+                    <td>${esc(event.staff_first)} ${esc(event.staff_last)}</td>
                     <td>
-                        <button onclick="fillEditForm(this)" data-event='${JSON.stringify(event)}'>Edit</button>
-                        <button onclick="deleteEvent(${event.eventID})">Delete</button>
+                        <button onclick="fillEditForm(this)" data-event="${esc(JSON.stringify(event))}">Edit</button>
+                        <button onclick="deleteEvent(${Number(event.eventID)})">Delete</button>
                     </td>
                 `;
             });
@@ -352,10 +352,10 @@
             attendances.forEach(attendance => {
                 const row = tableBody.insertRow();
                 row.innerHTML = `
-                    <td>${attendance.patronID}</td>
-                    <td>${attendance.first_name}</td>
-                    <td>${attendance.last_name}</td>
-                    <td><button onclick="deleteAttendance(${attendance.eventsDetailID})">Remove</button></td>
+                    <td>${esc(attendance.patronID)}</td>
+                    <td>${esc(attendance.first_name)}</td>
+                    <td>${esc(attendance.last_name)}</td>
+                    <td><button onclick="deleteAttendance(${Number(attendance.eventsDetailID)})">Remove</button></td>
                 `;
             });
         }
@@ -467,10 +467,10 @@ function populatePatronEventsTable(events) {
         const eventDate = new Date(event.event_Date);
         const isPast = eventDate < today;
         row.innerHTML = `
-            <td>${event.eventName}</td>
-            <td>${eventDate.toLocaleDateString()}</td>
-            <td>${event.description}</td>
-            <td>${event.staff_first} ${event.staff_last}</td>
+            <td>${esc(event.eventName)}</td>
+            <td>${esc(eventDate.toLocaleDateString())}</td>
+            <td>${esc(event.description)}</td>
+            <td>${esc(event.staff_first)} ${esc(event.staff_last)}</td>
             <td style="color: ${isPast ? 'red' : 'green'}">${isPast ? 'Past' : 'Upcoming'}</td>
         `;
     });
